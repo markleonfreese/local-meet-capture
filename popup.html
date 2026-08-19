@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Local Meet Capture</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="header">
+        <h1>Local Meet Capture</h1>
+        <p>Captions and chat stored on this machine.</p>
+      </header>
+
+      <section class="actions">
+        <button id="refreshBtn">Refresh</button>
+        <button id="exportBtn">Export JSON</button>
+        <button id="clearBtn" class="danger">Clear Meeting</button>
+      </section>
+
+      <section id="summary" class="summary"></section>
+      <section id="events" class="events"></section>
+    </main>
+
+    <script src="popup.js"></script>
+  </body>
+  </html>
