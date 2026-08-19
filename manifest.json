@@ -5,7 +5,8 @@
   "description": "Capture Google Meet captions and chat locally for later integrations.",
   "permissions": [
     "storage",
-    "tabs"
+    "tabs",
+    "downloads"
   ],
   "host_permissions": [
     "*://meet.google.com/*"
@@ -26,6 +27,16 @@
         "content.js"
       ],
       "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "page/googleMeetReduxCapture.js"
+      ],
+      "matches": [
+        "*://meet.google.com/*"
+      ]
     }
   ]
 }

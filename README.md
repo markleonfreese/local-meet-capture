@@ -3,10 +3,10 @@
 This is a local-first Chrome extension prototype that copies the most useful part of the Fireflies Google Meet flow:
 
 1. A content script runs on `meet.google.com`.
-2. It boots one or more capture adapters.
+2. It injects a page-context Redux capture script and boots local adapters.
 3. Each adapter emits normalized events into a shared runtime.
 4. The background worker stores everything in `chrome.storage.local`.
-5. The popup lets you inspect and export the captured meeting as JSON.
+5. The popup lets you inspect and export the captured meeting as Markdown or JSON.
 
 ## What Fireflies appears to do
 
@@ -28,19 +28,21 @@ the key capture path is:
   - stores caption/chat data in IndexedDB
   - later uploads transcript and chat artifacts
 
-There is also a deeper capture path in the background bundle that appears to decode Google Meet data-channel messages and use DOM fallback paths when needed. This prototype intentionally starts with the simpler local DOM observer model so it is easier to own and extend.
+There is also a deeper capture path in the background bundle that appears to decode Google Meet data-channel messages and use DOM fallback paths when needed. This prototype now mirrors that more closely by combining a page-context Redux path with a simpler DOM backup path that is easier to own and extend.
 
 ## Current architecture
 
 The prototype now has an explicit adapter seam:
 
+- `google-meet-redux`
+  - injects a page script into Meet
+  - attaches to `window.wcCTX()?.reduxStore`
+  - reads `state.newLiveTranscription.newLTMessage`
+  - remains the highest-confidence capture path
 - `dom-observer`
-  - watches the Meet DOM for captions and chat
-  - low complexity
-  - likely to break first when Meet changes markup
-- `meet-protocol-stub`
-  - placeholder for a future protocol/data-channel adapter
-  - lets the storage and popup already understand multiple sources
+  - runs in parallel as a backup capture source
+  - covers cases where Redux misses an update or breaks silently
+  - relies on source-agnostic dedupe in the background worker
 
 The shared runtime is responsible for:
 
@@ -78,7 +80,9 @@ Changed across versions:
 
 Current conclusion:
 
-- No functional update to this prototype is required from the `6.4.x` inspection.
+- No functional update to this prototype is required from the `6.4.x` Fireflies inspection alone.
+- Compared with the separate Delfina implementation, this project was missing the stronger page-context Redux path and Markdown export flow. Those are now incorporated.
+- Redux and DOM capture now run together. The background worker suppresses near-duplicate caption events across sources so the backup path does not double-write routine transcript lines.
 - The most defensible seam is still:
   - adapter-specific capture logic on the content side
   - normalized local event envelopes in our runtime
@@ -112,6 +116,8 @@ Each meeting is stored under a derived meeting id and includes:
 - `chats[]`
 - `systemEvents[]`
 - `sources{}`
+- `speakerProfiles{}`
+- `exportState{}`
 - `participants{}`
 - `title`
 - `url`
@@ -124,6 +130,6 @@ Each meeting is stored under a derived meeting id and includes:
   - XHR/fetch responses that carry Meet collection or caption payloads
 - Add a lightweight compatibility check that records whether known capture markers are still present in newly inspected Fireflies builds.
 - Replace `chrome.storage.local` with IndexedDB once you want larger histories.
-- Add a connector layer that syncs exported meeting JSON to Google Drive, Docs, or Sheets.
+- Add a connector layer that syncs exported meeting Markdown or JSON to Google Drive, Docs, or Sheets.
 - Add an MCP bridge that reads stored meetings and forwards them to your own tools.
 - Add a richer Google Meet parser if you want to mirror Fireflies' data-channel decoding more closely.
