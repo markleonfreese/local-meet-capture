@@ -1,5 +1,11 @@
 # Local Meet Capture
 
+## Local regression checks
+
+Run `node --test` with Node 20 or newer. The synthetic worker tests cover
+concurrent caption/chat writes, recovery after a failed write, and capture
+while a Markdown save dialog is open. They do not verify a live Meet session.
+
 This is a local-first Chrome extension prototype that copies the most useful part of the Fireflies Google Meet flow:
 
 1. A content script runs on `meet.google.com`.
