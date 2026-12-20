@@ -1,4 +1,12 @@
 const STORAGE_KEY = "meetCaptureStore.v2";
+// Chrome can deliver several messages before an asynchronous storage write
+// finishes. Serialize read/modify/write operations within the worker.
+let storeOperations = Promise.resolve();
+function withStoreOperation(operation) {
+  const result = storeOperations.then(operation);
+  storeOperations = result.catch(() => {});
+  return result;
+}
 const CAPTION_DEDUPE_POLICY = {
   sameSourceWindowMs: 1500,
   crossSourceWindowMs: 8000,
@@ -48,6 +56,7 @@ function ensureMeeting(store, meetingId, meta = {}) {
   }
 
   const meeting = store.meetings[meetingId];
+  meeting.revision = (meeting.revision || 0) + 1;
   meeting.updatedAt = new Date().toISOString();
   if (meta.title) meeting.title = meta.title;
   if (meta.url) meeting.url = meta.url;
@@ -340,7 +349,7 @@ async function clearAllMeetings() {
 }
 
 async function exportMeetingMarkdown(meetingId, options = {}) {
-  const store = await getStore();
+  const store = await withStoreOperation(getStore);
   const meeting = store.meetings[meetingId];
   if (!meeting) {
     throw new Error("Meeting not found");
@@ -357,10 +366,16 @@ async function exportMeetingMarkdown(meetingId, options = {}) {
     conflictAction: "uniquify"
   });
 
-  meeting.exportState.pendingPrompt = false;
-  meeting.exportState.lastExportedAt = new Date().toISOString();
-  store.meetings[meetingId] = meeting;
-  await setStore(store);
+  // A save dialog can stay open while new captions arrive. Re-read before
+  // updating export metadata and never restore a meeting cleared meanwhile.
+  await withStoreOperation(async () => {
+    const latest = await getStore();
+    const current = latest.meetings[meetingId];
+    if (!current) return;
+    if (current.revision === meeting.revision) current.exportState.pendingPrompt = false;
+    current.exportState.lastExportedAt = new Date().toISOString();
+    await setStore(latest);
+  });
   return { downloadId, filename };
 }
 
@@ -368,22 +383,22 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   (async () => {
     switch (message?.type) {
       case "capture-event":
-        sendResponse(await appendEvent(message.payload));
+        sendResponse(await withStoreOperation(() => appendEvent(message.payload)));
         break;
       case "meeting-status":
-        sendResponse(await updateMeetingStatus(message.payload));
+        sendResponse(await withStoreOperation(() => updateMeetingStatus(message.payload)));
         break;
       case "get-meeting":
-        sendResponse(await getMeeting(message.meetingId));
+        sendResponse(await withStoreOperation(() => getMeeting(message.meetingId)));
         break;
       case "get-all-meetings":
-        sendResponse(await getAllMeetings());
+        sendResponse(await withStoreOperation(getAllMeetings));
         break;
       case "clear-meeting":
-        sendResponse(await clearMeeting(message.meetingId));
+        sendResponse(await withStoreOperation(() => clearMeeting(message.meetingId)));
         break;
       case "clear-all-meetings":
-        sendResponse(await clearAllMeetings());
+        sendResponse(await withStoreOperation(clearAllMeetings));
         break;
       case "export-meeting-markdown":
         sendResponse(await exportMeetingMarkdown(message.meetingId, message.options));
